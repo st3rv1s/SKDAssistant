@@ -17,7 +17,7 @@
         date_written="2024-7-24 17:59:57"
         save_state="y"
         requires="5.07"
-        version="1.54"
+        version="1.55"
     > 
     </plugin>
 
@@ -43,6 +43,44 @@
             sequence="100"
             script="SettingsSKDA"
         />
+
+        <!-- Define aliases for SETTINGS PRESETS -->
+        <alias
+            match="^skda\ssettings\ssave\s(.+)$"
+            name="SavePreset"
+            enabled="y"
+            omit_from_output="n"
+            regexp="y"
+            sequence="99"
+            script="SavePreset"
+        />
+        <alias
+            match="^skda\ssettings\sload\s(.+)$"
+            name="LoadPreset"
+            enabled="y"
+            omit_from_output="n"
+            regexp="y"
+            sequence="99"
+            script="LoadPreset"
+        />
+        <alias
+            match="^skda\ssettings\slist$"
+            name="ListPresets"
+            enabled="y"
+            omit_from_output="n"
+            regexp="y"
+            sequence="99"
+            script="ListPresets"
+        />
+        <alias
+            match="^skda\ssettings\sshow\s(.+)$"
+            name="ShowPreset"
+            enabled="y"
+            omit_from_output="n"
+            regexp="y"
+            sequence="99"
+            script="ShowPreset"
+        />
     
         <!-- Define the alias for PLUGIN STATE -->
         <alias
@@ -53,6 +91,48 @@
             regexp="y"
             sequence="100"
             script="ToggleSKDA"
+        />
+
+        <!-- Define the alias for SIGIL CHECK TOGGLE -->
+        <alias
+            match="^skda\ssigil$"
+            name="ToggleSigilCheck"
+            enabled="y"
+            omit_from_output="n"
+            regexp="y"
+            sequence="100"
+            script="ToggleSigilCheck"
+        />
+        <!-- Define the alias for SPELLUP TOGGLE -->
+        <alias
+            match="^skda\sspellup$"
+            name="ToggleSpellup"
+            enabled="y"
+            omit_from_output="n"
+            regexp="y"
+            sequence="100"
+            script="ToggleSpellup"
+        />
+        <!-- Define the alias for SIGIL BAG -->
+        <alias
+            match="^skda\ssigilbag\s(.+)$"
+            name="SetSigilBag"
+            enabled="y"
+            omit_from_output="n"
+            regexp="y"
+            sequence="100"
+            script="SetSigilBag"
+        />
+
+        <!-- Define the alias for COMMUNICATION LOG TAB -->
+        <alias
+            match="^skda\scommtab\s(.+)$"
+            name="SetCommTab"
+            enabled="y"
+            omit_from_output="n"
+            regexp="y"
+            sequence="100"
+            script="SetCommTab"
         />
 
         <!-- Define the alias for CHANGE CHANNEL -->
@@ -627,7 +707,20 @@
         />
     
         <!-- Trigger for EPIC STATUS -->
-		
+
+        <!-- Trigger to capture sigil expiry from id output -->
+        <trigger
+            name="SigilCheckTrigger"
+            match="^\| Notes\s+:.*Expires in.*of game time"
+            enabled="n"
+            group="SKDA"
+            regexp="y"
+            send_to="12"
+            ignore_case="y"
+            sequence="100"
+            script="SigilCheckTrigger"
+        />
+
         <!-- Trigger for SKD PRESTART -->
         <trigger
             name="PrepareSKD"
@@ -860,6 +953,10 @@
 	pylonPhaseTriggered = false
     local _skdaINFO = "OFF"
     local _Channel = "gtell"
+    local _CommTab = "1"
+    _sigilCheck = "OFF"
+    local _spellup = "OFF"
+    local _SigilBag = "No ID set"
     local _LilacWeapon = "lilacweapon"
     local _LilacDual = "lilacdual"
     local _CeruleanWeapon = "ceruleanweapon"
@@ -895,10 +992,18 @@
 +-------------------------[SKD Assistant Helpfile]--------------------------+
 
 skda info                 Toggle extra informational broadcasts
-skda channel x            Change channel of the broadcasts 
+skda channel x            Change channel of the broadcasts
+skda commtab x            Communication Log tab (name or number) for notes
+skda sigil                Toggle sigil expiry check at seek phase
+skda spellup              Toggle auto full spellup (in-game spellup command) before Sea King phase
+skda sigilbag x           Set the ID of the bag the sigil is put in
 skda update check         Check if there is a new version available
 skda update install       Install new version from Github
 skda settings             Show the configured settings
+skda settings save <name> Save weapon/gear settings as a preset
+skda settings load <name> Load a saved weapon/gear preset
+skda settings list        List all saved presets
+skda settings show <name> Show a preset without loading it
 skda reload				  Reload the plugin
 skda help                 Outputs the helpfile of this plugin
 
@@ -991,28 +1096,177 @@ rm                        Alias to manually report good moonlight location
         -- Define the sendMessage function
         function sendMessage(message)
             local plugin_id = "b555825a4a5700c35fa80780"
-            local plugin_info = GetPluginInfo(plugin_id, 1)
-            
-            if plugin_info then
-                CallPlugin(plugin_id, "storeFromOutside", message)
-            else
-                cnote(message)
+            if GetPluginInfo(plugin_id, 1) and GetPluginInfo(plugin_id, 17) then
+                local tab = tonumber(_CommTab) or _CommTab
+                local rc, stored = CallPlugin(plugin_id, "storeFromOutside", message, tab)
+                if rc == error_code.eOK and stored then return end
             end
+            cnote(message)
+        end
+
+        function SetCommTab(name, line, wildcards)
+            _CommTab = trim(wildcards[1])
+            cnote("@WSKDA notes now go to Communication Log tab @C" .. _CommTab .. "@w")
+            sendMessage("@C(@DSKD@C) @WSKDA notes will appear in this tab.@w")
         end
 
         function ToggleSKDA()
-            if _skdaINFO == "ON" then 
+            if _skdaINFO == "ON" then
                 _skdaINFO = "OFF"
                 cnote("@WSKD Assistant Info is @RDISABLED@W!@Y")
 				cnote("")
             elseif _skdaINFO == "OFF" then
                 _skdaINFO = "ON"
-                EnableGroup("SKDA", true) 
+                EnableGroup("SKDA", true)
                 cnote("@WSKD Assistant Info is @GENABLED@W!@Y")
 				cnote("")
             end
         end
-		
+
+        function ToggleSpellup()
+            if _spellup == "ON" then
+                _spellup = "OFF"
+                cnote("@WAuto full spellup before Sea King phase is @RDISABLED@W!@Y")
+            else
+                _spellup = "ON"
+                cnote("@WAuto full spellup before Sea King phase is @GENABLED@W!@Y")
+            end
+            cnote("")
+        end
+
+        function ToggleSigilCheck()
+            if _sigilCheck == "ON" then
+                _sigilCheck = "OFF"
+                cnote("@WSigil Check is @RDISABLED@W!@Y")
+                cnote("")
+            else
+                _sigilCheck = "ON"
+                cnote("@WSigil Check is @GENABLED@W!@Y")
+                cnote("")
+            end
+        end
+
+        -- PRESET HELPERS
+        local function getPresets()
+            local raw = GetVariable("SKDA_Presets")
+            if raw and raw ~= "" then
+                local ok, t = pcall(json.decode, raw)
+                if ok and type(t) == "table" then return t end
+            end
+            return {}
+        end
+
+        local function savePresets(t)
+            SetVariable("SKDA_Presets", json.encode(t))
+        end
+
+        local function currentSettings()
+            return {
+                LilacWeapon  = _LilacWeapon,
+                LilacDual    = _LilacDual,
+                LilacATK     = _LilacATK,
+                CeruleanWeapon = _CeruleanWeapon,
+                CeruleanDual   = _CeruleanDual,
+                CeruleanATK    = _CeruleanATK,
+                SeafoamWeapon  = _SeafoamWeapon,
+                SeafoamDual    = _SeafoamDual,
+                SeafoamATK     = _SeafoamATK,
+                WeaponBag    = _WeaponBag,
+                ShieldSKD    = _ShieldSKD,
+                HoldSKD      = _HoldSKD,
+            }
+        end
+
+        local function printPresetSettings(p, name)
+            cnote("")
+            cnote("@C+@W-----------[@CPreset: @Y" .. name .. "@C]@W-----------@C+@w")
+            ColourNote("white", "", "", "white", "", "")
+            ColourNote("lightcyan", "", "Lilac weapon : ", "magenta", "", p.LilacWeapon  or "?")
+            ColourNote("lightcyan", "", "Lilac dual   : ", "magenta", "", p.LilacDual    or "?")
+            ColourNote("lightcyan", "", "Lilac atk    : ", "magenta", "", p.LilacATK     or "?")
+            ColourNote("lightcyan", "", "Cerulean weap: ", "skyblue", "", p.CeruleanWeapon or "?")
+            ColourNote("lightcyan", "", "Cerulean dual: ", "skyblue", "", p.CeruleanDual   or "?")
+            ColourNote("lightcyan", "", "Cerulean atk : ", "skyblue", "", p.CeruleanATK    or "?")
+            ColourNote("lightcyan", "", "Seafoam weap : ", "yellow",  "", p.SeafoamWeapon  or "?")
+            ColourNote("lightcyan", "", "Seafoam dual : ", "yellow",  "", p.SeafoamDual    or "?")
+            ColourNote("lightcyan", "", "Seafoam atk  : ", "yellow",  "", p.SeafoamATK     or "?")
+            ColourNote("white", "", "", "white", "", "")
+            ColourNote("lightcyan", "", "Bag          : ", "hotpink",   "", p.WeaponBag  or "?")
+            ColourNote("lightcyan", "", "Shield       : ", "orangered", "", p.ShieldSKD  or "?")
+            ColourNote("lightcyan", "", "Hold         : ", "limegreen", "", p.HoldSKD    or "?")
+            cnote("@C+@W-----------------------------------@C+@w")
+            cnote("")
+        end
+
+        function SavePreset(name, line, wildcards)
+            local presetName = trim(wildcards[1])
+            if presetName == "" then
+                cnote("@RUsage: skda settings save <name>@w")
+                return
+            end
+            local presets = getPresets()
+            local existed = presets[presetName] ~= nil
+            presets[presetName] = currentSettings()
+            savePresets(presets)
+            if existed then
+                cnote("@WPreset @Y" .. presetName .. "@W overwritten.@w")
+            else
+                cnote("@WPreset @Y" .. presetName .. "@W saved.@w")
+            end
+        end
+
+        function LoadPreset(name, line, wildcards)
+            local presetName = trim(wildcards[1])
+            local presets = getPresets()
+            local p = presets[presetName]
+            if not p then
+                cnote("@RNo preset named '@Y" .. presetName .. "@R'.@w")
+                return
+            end
+            _LilacWeapon    = p.LilacWeapon    or _LilacWeapon
+            _LilacDual      = p.LilacDual      or _LilacDual
+            _LilacATK       = p.LilacATK       or _LilacATK
+            _CeruleanWeapon = p.CeruleanWeapon or _CeruleanWeapon
+            _CeruleanDual   = p.CeruleanDual   or _CeruleanDual
+            _CeruleanATK    = p.CeruleanATK    or _CeruleanATK
+            _SeafoamWeapon  = p.SeafoamWeapon  or _SeafoamWeapon
+            _SeafoamDual    = p.SeafoamDual    or _SeafoamDual
+            _SeafoamATK     = p.SeafoamATK     or _SeafoamATK
+            _WeaponBag      = p.WeaponBag      or _WeaponBag
+            _ShieldSKD      = p.ShieldSKD      or _ShieldSKD
+            _HoldSKD        = p.HoldSKD        or _HoldSKD
+            cnote("@WPreset @Y" .. presetName .. "@W loaded.@w")
+        end
+
+        function ListPresets(name, line, wildcards)
+            local presets = getPresets()
+            local names = {}
+            for k in pairs(presets) do names[#names+1] = k end
+            table.sort(names)
+            cnote("")
+            cnote("@C+@W-----------[@CSKD Assistant Presets@W]-----------@C+@w")
+            if #names == 0 then
+                ColourNote("white", "", "  No presets saved yet.", "white", "", "")
+            else
+                for _, n in ipairs(names) do
+                    ColourNote("white", "", "  ", "yellow", "", n)
+                end
+            end
+            cnote("@C+@W--------------------------------------@C+@w")
+            cnote("")
+        end
+
+        function ShowPreset(name, line, wildcards)
+            local presetName = trim(wildcards[1])
+            local presets = getPresets()
+            local p = presets[presetName]
+            if not p then
+                cnote("@RNo preset named '@Y" .. presetName .. "@R'.@w")
+                return
+            end
+            printPresetSettings(p, presetName)
+        end
+
 		function SettingsSKDA()
 		
                 local _infoColor = "red"
@@ -1024,6 +1278,14 @@ rm                        Alias to manually report good moonlight location
                 ColourNote("white", "", "", "white", "", "")
                 ColourNote("lightcyan", "", "skda info           - ", "white", "", "Status: ", _infoColor, "", _skdaINFO)
 				ColourNote("lightcyan", "", "skda channel        - ", "white", "", "Set to channel: ", "cyan", "", _Channel)
+				ColourNote("lightcyan", "", "skda commtab        - ", "white", "", "Comm Log tab: ", "cyan", "", _CommTab)
+                local _sigilColor = "red"
+                if _sigilCheck == "ON" then _sigilColor = "lightgreen" end
+                ColourNote("lightcyan", "", "skda sigil          - ", "white", "", "Sigil check: ", _sigilColor, "", _sigilCheck)
+                local _spellupColor = "red"
+                if _spellup == "ON" then _spellupColor = "lightgreen" end
+                ColourNote("lightcyan", "", "skda spellup        - ", "white", "", "Auto full spellup: ", _spellupColor, "", _spellup)
+                ColourNote("lightcyan", "", "skda sigilbag       - ", "white", "", "Set to ID: ", "hotpink", "", _SigilBag)
                 ColourNote("white", "", "", "white", "", "")
                 cnote("@C+@W-------------------[@CSKD Assistant Weapons@W]-------------------@C+@w")
                 ColourNote("white", "", "", "white", "", "")
@@ -1982,10 +2244,34 @@ rm                        Alias to manually report good moonlight location
             SendNoEcho("map")
 			SendNoEcho("saffect bad")
             SendNoEcho("autoassist off")
-            SendNoEcho("follow self")	
-			
+            SendNoEcho("follow self")
+            if _spellup == "ON" then
+                SendNoEcho("spellup")
+            end
+
+            if _sigilCheck == "ON" then
+                EnableTrigger("SigilCheckTrigger", true)
+                SendNoEcho("id 'catacombs sigil'")
+            end
+
 			EnableTrigger("PrepareSKD", false)
 		end
+
+        function SigilCheckTrigger(name, line, wildcards, styles)
+            EnableTrigger("SigilCheckTrigger", false)
+            if not line:match("%f[%d][1-4] days?") then
+                if _SigilBag == "No ID set" then
+                    cnote("@C(@DSKD@C) @WSigil not bagged: set a bag with @Cskda sigilbag <id>@W.@w")
+                else
+                    SendNoEcho("put sigil " .. _SigilBag)
+                end
+            end
+        end
+
+        function SetSigilBag(name, line, wildcards)
+            _SigilBag = trim(wildcards[1])
+            cnote("@WSigil bag ID has been set to: @C" .. _SigilBag .. "@w")
+        end
         
         -- Function to handle SKD Start
         function TreasuryEntryTrigger(name, line, wildcards, styles)
@@ -2365,6 +2651,7 @@ rm                        Alias to manually report good moonlight location
         function OnPluginInstall()
         OnHelp()
 			_Channel = GetVariable("Save_Channel") or "gtell"
+            _CommTab = GetVariable("Save_CommTab") or "1"
             _LilacWeapon = GetVariable("Save_LilacWeapon") or "No ID set"
             _LilacDual = GetVariable("Save_LilacDual") or "No ID set"
             _CeruleanWeapon = GetVariable("Save_CeruleanWeapon") or "No ID set"
@@ -2377,11 +2664,15 @@ rm                        Alias to manually report good moonlight location
             _WeaponBag = GetVariable("Save_WeaponBag") or "No ID set"
             _ShieldSKD = GetVariable("Save_ShieldSKD") or "No ID set"
             _HoldSKD = GetVariable("Save_HoldSKD") or "No ID set" 
-			_skdaINFO = GetVariable("Save_skdaINFO") or "OFF"	
-        end  
+			_skdaINFO = GetVariable("Save_skdaINFO") or "OFF"
+            _sigilCheck = GetVariable("Save_sigilCheck") or "OFF"
+            _spellup = GetVariable("Save_spellup") or "OFF"
+            _SigilBag = GetVariable("Save_SigilBag") or "No ID set"
+        end
         
         function OnPluginSaveState()
 			SetVariable("Save_Channel", _Channel)
+            SetVariable("Save_CommTab", _CommTab)
             SetVariable("Save_LilacWeapon", _LilacWeapon)
             SetVariable("Save_LilacDual", _LilacDual)
             SetVariable("Save_CeruleanWeapon", _CeruleanWeapon)
@@ -2395,6 +2686,9 @@ rm                        Alias to manually report good moonlight location
             SetVariable("Save_ShieldSKD", _ShieldSKD)
             SetVariable("Save_HoldSKD", _HoldSKD)
 			SetVariable("Save_skdaINFO", _skdaINFO)
+            SetVariable("Save_sigilCheck", _sigilCheck)
+            SetVariable("Save_spellup", _spellup)
+            SetVariable("Save_SigilBag", _SigilBag)
         end
         
         ]]>
